@@ -1,6 +1,6 @@
 # BIM Pulse
 
-Sistema de vigilancia tecnológica para la intersección entre **BIM** (Building Information Modeling) e **Inteligencia Artificial**, orientado a ingenieros y arquitectos.
+Sistema de vigilancia tecnológica para la intersección entre **BIM** (Building Information Modeling) e **Inteligencia Artificial (IA)**, orientado a ingenieros y arquitectos.
 
 BIM Pulse rastrea noticias, papers, lanzamientos de software, changelogs y normativas relevantes; los convierte en **señales verificables**; elimina duplicados (incluso entre fuentes distintas que cubren el mismo evento); prioriza lo que es genuinamente nuevo frente a lo que ya se conoce; y genera una guía práctica de acción para decidir qué vale la pena probar.
 
@@ -17,7 +17,7 @@ BIM Pulse rastrea noticias, papers, lanzamientos de software, changelogs y norma
 Solución .NET de 3 proyectos:
 
 ```
-BimPulse.sln
+BimPulse.slnx
 └── src/
     ├── BimPulse.Web             Blazor Web App (UI + composición/DI)
     ├── BimPulse.Core            Modelos de dominio + interfaces de servicios (sin dependencias externas)
@@ -28,7 +28,7 @@ BimPulse.sln
 
 ### Modelo de dominio
 
-- **`Signal`**: una noticia, paper, release, changelog o patente ya procesada. Incluye tipo (`SignalType`), categoría, estado de verificación (`Unverified` / `Verified` / `Duplicate` / `Rejected`), hash de contenido para deduplicación, puntaje de novedad (0-100), resumen y guía de acción generados por IA, y referencias a la tarea/doc de ClickUp asociados.
+- **`Signal`**: una noticia, paper, release, changelog o patente ya procesada. Incluye tipo (`SignalType`), categoría, estado de verificación (`Unverified` / `Verified` / `Duplicate` / `Rejected`), hash de contenido para deduplicación, puntaje de novedad (0-100), resumen y guía de acción generados por IA, y referencias a la tarea y al documento de ClickUp asociados.
 - **`Source`**: una fuente RSS/Atom con su categoría y tipo de señal por defecto.
 - **`IngestionRun`** / **`IngestionLogEntry`**: registro de cada corrida del job de ingesta (fuentes procesadas, señales encontradas/nuevas/duplicadas) y su log detallado — es lo que alimenta el Modo Operador.
 
@@ -53,7 +53,7 @@ Un `BackgroundService` (`FeedSyncService`) corre cada 6 horas:
 | Ingesta | `System.ServiceModel.Syndication` | Parseo de feeds RSS 2.0 y Atom (incluye queries de la API de arXiv) |
 | Scraping | `HtmlAgilityPack` | Reservado para fuentes sin feed RSS (aún no usado activamente) |
 | IA | **API de Claude** (Anthropic) vía `HttpClient` directo | Resumen, clasificación, puntaje de novedad y redacción de posts de LinkedIn |
-| Gestión editorial | **API de ClickUp** (v2 tareas / v3 docs) | Tareas de revisión por señal, alertas de corridas fallidas, registro de docs generados en ClickUp Docs |
+| Gestión editorial | **API de ClickUp** (v2 tareas / v3 docs) | Tareas de revisión por señal, alertas de corridas fallidas, registro de documentos generados en ClickUp Docs |
 
 No se usan SDKs de terceros para Claude ni ClickUp — son llamadas HTTP directas a sus APIs REST, lo que mantiene las dependencias mínimas y explícitas.
 
@@ -100,7 +100,7 @@ Sin estas credenciales la app funciona igual (ingesta, dedup y logs), pero las s
 dotnet run --project src/BimPulse.Web
 ```
 
-La primera vez que arranca: aplica las migraciones de EF Core automáticamente y siembra las fuentes iniciales (`SeedData.cs`) si la base está vacía.
+La primera vez que arranca, aplica las migraciones de EF Core automáticamente y siembra las fuentes iniciales (`SeedData.cs`) si la base está vacía.
 
 > **Nota**: si el proyecto vive dentro de una carpeta sincronizada por Google Drive/OneDrive, `BimPulse.Web.csproj` tiene `UseAppHost=false` para evitar que el build falle por locks de archivo del sincronizador.
 
