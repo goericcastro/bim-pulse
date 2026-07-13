@@ -26,8 +26,11 @@ builder.Services.AddHttpClient<IFeedFetcher, RssFeedFetcher>(client =>
         "Mozilla/5.0 (compatible; BimPulseBot/1.0; +https://github.com/)");
 });
 
-builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(ClaudeOptions.SectionName));
-builder.Services.AddHttpClient<IAiEngine, ClaudeAiEngine>();
+// Default: local, no external API calls or cost. To use Claude for real
+// summarization/classification instead, swap this for:
+//   builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(ClaudeOptions.SectionName));
+//   builder.Services.AddHttpClient<IAiEngine, ClaudeAiEngine>();
+builder.Services.AddScoped<IAiEngine, LocalAiEngine>();
 
 builder.Services.Configure<ClickUpOptions>(builder.Configuration.GetSection(ClickUpOptions.SectionName));
 builder.Services.AddHttpClient<IClickUpClient, ClickUpClient>();
