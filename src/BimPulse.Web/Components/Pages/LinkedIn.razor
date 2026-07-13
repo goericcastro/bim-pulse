@@ -1,0 +1,145 @@
+@page "/linkedin"
+@rendermode InteractiveServer
+@using BimPulse.Core.Models
+@using BimPulse.Core.Services
+@using BimPulse.Infrastructure.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<BimPulseDbContext> DbFactory
+@inject IAiEngine AiEngine
+@inject IClickUpClient ClickUpClient
+
+<PageTitle>BIM Pulse — LinkedIn</PageTitle>
+
+<h1>Modo LinkedIn</h1>
+<p class="text-muted">Elige señales verificadas y genera un post listo para compartir.</p>
+
+@if (errorMessage is not null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (candidates is null)
+{
+    <p>Cargando...</p>
+}
+else if (candidates.Count == 0)
+{
+    <p>No hay señales verificadas pendientes de usar en un post.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead><tr><th></th><th>Título</th><th>Fuente</th><th>Categoría</th><th>Novedad</th></tr></thead>
+        <tbody>
+            @foreach (var signal in candidates)
+            {
+                <tr>
+                    <td>
+                        <input type="checkbox" checked="@selectedIds.Contains(signal.Id)"
+                               @onchange="@(e => ToggleSelection(signal.Id, (bool)e.Value!))" />
+                    </td>
+                    <td>@signal.Title</td>
+                    <td>@signal.Source?.Name</td>
+                    <td>@signal.Category</td>
+                    <td>@(signal.NoveltyScore?.ToString("0") ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <button class="btn btn-primary" disabled="@(selectedIds.Count == 0 || isGenerating)" @onclick="GenerateDraftAsync">
+        @(isGenerating ? "Generando..." : "Generar borrador")
+    </button>
+}
+
+@if (draft is not null)
+{
+    <h4 class="mt-4">Borrador</h4>
+    <textarea class="form-control" rows="10" @bind="draft"></textarea>
+    <button class="btn btn-success mt-2" disabled="@isPublishing" @onclick="RegisterInClickUpAsync">
+        @(isPublishing ? "Registrando..." : "Registrar en ClickUp Docs")
+    </button>
+    @if (registeredDocId is not null)
+    {
+        <p class="text-success mt-2">Registrado en ClickUp Docs (id: @registeredDocId).</p>
+    }
+}
+
+@code {
+    private List<Signal>? candidates;
+    private readonly HashSet<int> selectedIds = [];
+    private string? draft;
+    private string? errorMessage;
+    private string? registeredDocId;
+    private bool isGenerating;
+    private bool isPublishing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        candidates = await db.Signals
+            .Include(s => s.Source)
+            .Where(s => s.VerificationStatus == VerificationStatus.Verified && !s.ReadyForLinkedIn)
+            .OrderByDescending(s => s.NoveltyScore)
+            .Take(50)
+            .ToListAsync();
+    }
+
+    private void ToggleSelection(int signalId, bool isSelected)
+    {
+        if (isSelected) selectedIds.Add(signalId);
+        else selectedIds.Remove(signalId);
+    }
+
+    private async Task GenerateDraftAsync()
+    {
+        errorMessage = null;
+        isGenerating = true;
+        try
+        {
+            var selected = candidates!.Where(s => selectedIds.Contains(s.Id)).ToList();
+            draft = await AiEngine.GenerateLinkedInDraftAsync(selected);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"No se pudo generar el borrador: {ex.Message}";
+        }
+        finally
+        {
+            isGenerating = false;
+        }
+    }
+
+    private async Task RegisterInClickUpAsync()
+    {
+        if (draft is null) return;
+        errorMessage = null;
+        isPublishing = true;
+        try
+        {
+            var title = $"Post LinkedIn — {DateTime.UtcNow:yyyy-MM-dd HH:mm}";
+            registeredDocId = await ClickUpClient.CreateDocAsync(title, draft);
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var selected = await db.Signals.Where(s => selectedIds.Contains(s.Id)).ToListAsync();
+            foreach (var signal in selected)
+            {
+                signal.ReadyForLinkedIn = true;
+                signal.LinkedInDraft = draft;
+                signal.ClickUpDocId = registeredDocId;
+            }
+            await db.SaveChangesAsync();
+
+            candidates = candidates!.Where(s => !selectedIds.Contains(s.Id)).ToList();
+            selectedIds.Clear();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"No se pudo registrar en ClickUp: {ex.Message}";
+        }
+        finally
+        {
+            isPublishing = false;
+        }
+    }
+}

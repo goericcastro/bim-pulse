@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BimPulse.Core/BimPulse.Core.csproj" />
+    <Project Path="src/BimPulse.Infrastructure/BimPulse.Infrastructure.csproj" />
+    <Project Path="src/BimPulse.Web/BimPulse.Web.csproj" />
+  </Folder>
+</Solution>

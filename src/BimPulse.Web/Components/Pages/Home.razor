@@ -1,0 +1,64 @@
+@page "/"
+@rendermode InteractiveServer
+@using BimPulse.Core.Models
+@using BimPulse.Infrastructure.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<BimPulseDbContext> DbFactory
+
+<PageTitle>BIM Pulse — Lector</PageTitle>
+
+<h1>BIM Pulse</h1>
+<p class="text-muted">Señales verificadas de AI + BIM, con evidencia y guía de acción.</p>
+
+@if (signals is null)
+{
+    <p>Cargando...</p>
+}
+else if (signals.Count == 0)
+{
+    <p>Todavía no hay señales verificadas. El primer ciclo de ingesta corre poco después de iniciar la app.</p>
+}
+else
+{
+    foreach (var group in signals.GroupBy(s => s.PublishedAt.Date).OrderByDescending(g => g.Key))
+    {
+        <h4 class="mt-4">@group.Key.ToString("dddd d MMMM", new System.Globalization.CultureInfo("es-ES"))</h4>
+        @foreach (var signal in group.OrderByDescending(s => s.NoveltyScore))
+        {
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <a href="@signal.Url" target="_blank">@signal.Title</a>
+                    </h5>
+                    <h6 class="card-subtitle mb-2 text-muted">
+                        @signal.SignalType · @signal.Category · @signal.Source?.Name
+                        @if (signal.NoveltyScore is not null)
+                        {
+                            <span> · Novedad: @signal.NoveltyScore.Value.ToString("0")/100</span>
+                        }
+                    </h6>
+                    <p class="card-text">@(signal.AiSummary ?? signal.RawSummary)</p>
+                    @if (!string.IsNullOrWhiteSpace(signal.ActionGuidance))
+                    {
+                        <p class="card-text"><strong>¿Vale la pena probarlo?</strong> @signal.ActionGuidance</p>
+                    }
+                </div>
+            </div>
+        }
+    }
+}
+
+@code {
+    private List<Signal>? signals;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        signals = await db.Signals
+            .Include(s => s.Source)
+            .Where(s => s.VerificationStatus == VerificationStatus.Verified)
+            .OrderByDescending(s => s.PublishedAt)
+            .Take(100)
+            .ToListAsync();
+    }
+}

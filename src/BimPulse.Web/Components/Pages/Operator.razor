@@ -1,0 +1,180 @@
+@page "/operador"
+@rendermode InteractiveServer
+@using BimPulse.Core.Models
+@using BimPulse.Infrastructure.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<BimPulseDbContext> DbFactory
+
+<PageTitle>BIM Pulse — Operador</PageTitle>
+
+<h1>Modo Operador</h1>
+
+<h3 class="mt-4">Fuentes</h3>
+@if (sources is null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>Nombre</th><th>Feed URL</th><th>Categoría</th><th>Tipo</th>
+                <th>Activa</th><th>Última corrida</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var source in sources)
+            {
+                <tr>
+                    <td>@source.Name</td>
+                    <td class="text-truncate" style="max-width:300px">@source.FeedUrl</td>
+                    <td>@source.DefaultCategory</td>
+                    <td>@source.DefaultSignalType</td>
+                    <td>
+                        <input type="checkbox" checked="@source.IsActive"
+                               @onchange="@(e => ToggleActiveAsync(source, (bool)e.Value!))" />
+                    </td>
+                    <td>@(source.LastFetchedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h5>Agregar fuente</h5>
+    <div class="row g-2 mb-4">
+        <div class="col-auto"><input class="form-control" placeholder="Nombre" @bind="newName" /></div>
+        <div class="col-auto"><input class="form-control" placeholder="Feed URL" style="width:280px" @bind="newFeedUrl" /></div>
+        <div class="col-auto">
+            <select class="form-select" @bind="newCategory">
+                @foreach (var c in Enum.GetValues<Category>())
+                {
+                    <option value="@c">@c</option>
+                }
+            </select>
+        </div>
+        <div class="col-auto">
+            <select class="form-select" @bind="newSignalType">
+                @foreach (var t in Enum.GetValues<SignalType>())
+                {
+                    <option value="@t">@t</option>
+                }
+            </select>
+        </div>
+        <div class="col-auto"><button class="btn btn-primary" @onclick="AddSourceAsync">Agregar</button></div>
+    </div>
+}
+
+<h3 class="mt-4">Corridas de ingesta</h3>
+@if (runs is null)
+{
+    <p>Cargando...</p>
+}
+else if (runs.Count == 0)
+{
+    <p>Todavía no hay corridas registradas.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>Inicio</th><th>Estado</th><th>Fuentes</th><th>Encontradas</th><th>Nuevas</th><th>Duplicadas</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var run in runs)
+            {
+                <tr>
+                    <td>@run.StartedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>@run.Status</td>
+                    <td>@run.SourcesProcessed</td>
+                    <td>@run.SignalsFound</td>
+                    <td>@run.SignalsNew</td>
+                    <td>@run.SignalsDuplicate</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h3 class="mt-4">Logs recientes</h3>
+@if (logEntries is null)
+{
+    <p>Cargando...</p>
+}
+else if (logEntries.Count == 0)
+{
+    <p>Sin logs todavía.</p>
+}
+else
+{
+    <table class="table table-sm">
+        <thead><tr><th>Hora</th><th>Nivel</th><th>Fuente</th><th>Mensaje</th></tr></thead>
+        <tbody>
+            @foreach (var entry in logEntries)
+            {
+                <tr class="@(entry.Level == IngestionLogLevel.Error ? "table-danger" : entry.Level == IngestionLogLevel.Warning ? "table-warning" : "")">
+                    <td>@entry.Timestamp.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>@entry.Level</td>
+                    <td>@entry.Source?.Name</td>
+                    <td>@entry.Message</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Source>? sources;
+    private List<IngestionRun>? runs;
+    private List<IngestionLogEntry>? logEntries;
+
+    private string newName = string.Empty;
+    private string newFeedUrl = string.Empty;
+    private Category newCategory = Category.Software;
+    private SignalType newSignalType = SignalType.News;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        sources = await db.Sources.OrderBy(s => s.Name).ToListAsync();
+        runs = await db.IngestionRuns.OrderByDescending(r => r.StartedAt).Take(20).ToListAsync();
+        logEntries = await db.IngestionLogEntries
+            .Include(l => l.Source)
+            .OrderByDescending(l => l.Timestamp)
+            .Take(50)
+            .ToListAsync();
+    }
+
+    private async Task ToggleActiveAsync(Source source, bool isActive)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var tracked = await db.Sources.FindAsync(source.Id);
+        if (tracked is null) return;
+        tracked.IsActive = isActive;
+        await db.SaveChangesAsync();
+        source.IsActive = isActive;
+    }
+
+    private async Task AddSourceAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newName) || string.IsNullOrWhiteSpace(newFeedUrl)) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Sources.Add(new Source
+        {
+            Name = newName,
+            FeedUrl = newFeedUrl,
+            DefaultCategory = newCategory,
+            DefaultSignalType = newSignalType
+        });
+        await db.SaveChangesAsync();
+
+        newName = string.Empty;
+        newFeedUrl = string.Empty;
+        await LoadAsync();
+    }
+}
