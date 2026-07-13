@@ -53,6 +53,15 @@ public partial class DeduplicationService(IDbContextFactory<BimPulseDbContext> d
         return bestScore >= SimilarityThreshold ? best : null;
     }
 
+    public double ComputeNoveltyScore(string title, IReadOnlyList<Signal> recentRelated)
+    {
+        if (recentRelated.Count == 0) return 100;
+
+        var titleTokens = Tokenize(title);
+        var maxSimilarity = recentRelated.Max(s => JaccardSimilarity(titleTokens, Tokenize(s.Title)));
+        return Math.Round((1 - maxSimilarity) * 100, 0);
+    }
+
     private static HashSet<string> Tokenize(string text) =>
         NonWordRegex().Split(Normalize(text))
             .Where(t => t.Length > 2)
